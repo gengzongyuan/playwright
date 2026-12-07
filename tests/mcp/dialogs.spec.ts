@@ -364,3 +364,191 @@ test('dialog during navigate back', async ({ client, server }) => {
     inlineSnapshot: expect.stringContaining(`- button "Button 1"`),
   });
 });
+
+test('dialog during select_option', async ({ client, server }) => {
+  server.setContent('/', `
+    <title>Title</title>
+    <select aria-label="Role" onchange="alert('Selected ' + this.value)">
+      <option value="viewer">Viewer</option>
+      <option value="admin">Admin</option>
+    </select>
+  `, 'text/html');
+
+  expect(await client.callTool({
+    name: 'browser_navigate',
+    arguments: { url: server.PREFIX },
+  })).toHaveResponse({
+    snapshot: expect.stringContaining(`- combobox "Role" [ref=e2]`),
+  });
+
+  expect(await client.callTool({
+    name: 'browser_select_option',
+    arguments: {
+      element: 'Role',
+      target: 'e2',
+      values: ['admin'],
+    },
+  })).toHaveResponse({
+    isError: undefined,
+    modalState: `- ["alert" dialog with message "Selected admin"]: can be handled by browser_handle_dialog`,
+  });
+
+  expect(await client.callTool({
+    name: 'browser_handle_dialog',
+    arguments: { accept: true },
+  })).toHaveResponse({
+    modalState: undefined,
+  });
+
+  expect(await client.callTool({
+    name: 'browser_snapshot',
+    arguments: {},
+  })).toHaveResponse({
+    inlineSnapshot: expect.stringContaining(`option "Admin" [selected]`),
+  });
+});
+
+test('dialog during type without submit', async ({ client, server }) => {
+  server.setContent('/', `<title>Title</title><input aria-label="Query" oninput="alert('Typed ' + this.value)">`, 'text/html');
+
+  expect(await client.callTool({
+    name: 'browser_navigate',
+    arguments: { url: server.PREFIX },
+  })).toHaveResponse({
+    snapshot: expect.stringContaining(`- textbox "Query" [ref=e2]`),
+  });
+
+  expect(await client.callTool({
+    name: 'browser_type',
+    arguments: {
+      element: 'Query',
+      target: 'e2',
+      text: 'hello',
+    },
+  })).toHaveResponse({
+    isError: undefined,
+    modalState: `- ["alert" dialog with message "Typed hello"]: can be handled by browser_handle_dialog`,
+  });
+
+  expect(await client.callTool({
+    name: 'browser_handle_dialog',
+    arguments: { accept: true },
+  })).toHaveResponse({
+    modalState: undefined,
+  });
+});
+
+test('dialog during fill_form', async ({ client, server }) => {
+  server.setContent('/', `
+    <title>Title</title>
+    <input aria-label="Name" type="text">
+    <input aria-label="Confirm" type="checkbox" onchange="alert('Checked ' + this.checked)">
+    <input aria-label="Email" type="email">
+  `, 'text/html');
+
+  await client.callTool({
+    name: 'browser_navigate',
+    arguments: { url: server.PREFIX },
+  });
+
+  expect(await client.callTool({
+    name: 'browser_fill_form',
+    arguments: {
+      fields: [
+        { name: 'Name', type: 'textbox', target: 'e2', value: 'Alice' },
+        { name: 'Confirm', type: 'checkbox', target: 'e3', value: 'true' },
+        { name: 'Email', type: 'textbox', target: 'e4', value: 'alice@example.com' },
+      ],
+    },
+  })).toHaveResponse({
+    isError: undefined,
+    code: `await page.getByRole('textbox', { name: 'Name' }).fill('Alice');
+await page.getByRole('checkbox', { name: 'Confirm' }).check();`,
+    modalState: `- ["alert" dialog with message "Checked true"]: can be handled by browser_handle_dialog`,
+  });
+
+  expect(await client.callTool({
+    name: 'browser_handle_dialog',
+    arguments: { accept: true },
+  })).toHaveResponse({
+    modalState: undefined,
+  });
+});
+
+test('dialog during hover and press_key', async ({ client, server }) => {
+  server.setContent('/', `
+    <title>Title</title>
+    <button onmouseenter="alert('Hovered')" onclick="alert('Pressed')">Action</button>
+  `, 'text/html');
+
+  await client.callTool({
+    name: 'browser_navigate',
+    arguments: { url: server.PREFIX },
+  });
+
+  expect(await client.callTool({
+    name: 'browser_hover',
+    arguments: { element: 'Action', target: 'e2' },
+  })).toHaveResponse({
+    isError: undefined,
+    modalState: `- ["alert" dialog with message "Hovered"]: can be handled by browser_handle_dialog`,
+  });
+
+  await client.callTool({
+    name: 'browser_handle_dialog',
+    arguments: { accept: true },
+  });
+
+  await client.callTool({
+    name: 'browser_evaluate',
+    arguments: { target: 'e2', function: '(el) => el.focus()' },
+  });
+
+  expect(await client.callTool({
+    name: 'browser_press_key',
+    arguments: { key: 'Space' },
+  })).toHaveResponse({
+    isError: undefined,
+    modalState: `- ["alert" dialog with message "Pressed"]: can be handled by browser_handle_dialog`,
+  });
+
+  await client.callTool({
+    name: 'browser_handle_dialog',
+    arguments: { accept: true },
+  });
+});
+
+test('dialog during type with submit does not press Enter', async ({ client, server }) => {
+  server.setContent('/', `
+    <title>Title</title>
+    <form onsubmit="document.title = 'Submitted'; return false;">
+      <input aria-label="Query" oninput="alert('Typed ' + this.value)">
+    </form>
+  `, 'text/html');
+
+  await client.callTool({
+    name: 'browser_navigate',
+    arguments: { url: server.PREFIX },
+  });
+
+  expect(await client.callTool({
+    name: 'browser_type',
+    arguments: {
+      element: 'Query',
+      target: 'e2',
+      text: 'hello',
+      submit: true,
+    },
+  })).toHaveResponse({
+    isError: undefined,
+    modalState: `- ["alert" dialog with message "Typed hello"]: can be handled by browser_handle_dialog`,
+  });
+
+  expect(await client.callTool({
+    name: 'browser_handle_dialog',
+    arguments: { accept: true },
+  })).toHaveResponse({
+    modalState: undefined,
+    page: expect.stringContaining(`- Page Title: Title`),
+  });
+});

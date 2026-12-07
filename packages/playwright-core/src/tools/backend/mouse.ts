@@ -35,7 +35,9 @@ const mouseMove = defineTabTool({
     response.addCode(`// Move mouse to (${params.x}, ${params.y})`);
     response.addCode(`await page.mouse.move(${params.x}, ${params.y});`);
 
-    await tab.page.mouse.move(params.x, params.y);
+    await tab.raceAgainstModalStates(async () => {
+      await tab.page.mouse.move(params.x, params.y);
+    });
   },
 });
 
@@ -58,7 +60,9 @@ const mouseDown = defineTabTool({
 
     response.addCode(`// Press mouse down`);
     response.addCode(`await page.mouse.down(${optionsArg});`);
-    await tab.page.mouse.down(options);
+    await tab.raceAgainstModalStates(async () => {
+      await tab.page.mouse.down(options);
+    });
   },
 });
 
@@ -81,7 +85,9 @@ const mouseUp = defineTabTool({
 
     response.addCode(`// Press mouse up`);
     response.addCode(`await page.mouse.up(${optionsArg});`);
-    await tab.page.mouse.up(options);
+    await tab.raceAgainstModalStates(async () => {
+      await tab.page.mouse.up(options);
+    });
   },
 });
 
@@ -101,7 +107,9 @@ const mouseWheel = defineTabTool({
   handle: async (tab, params, response) => {
     response.addCode(`// Scroll mouse wheel`);
     response.addCode(`await page.mouse.wheel(${params.deltaX}, ${params.deltaY});`);
-    await tab.page.mouse.wheel(params.deltaX, params.deltaY);
+    await tab.raceAgainstModalStates(async () => {
+      await tab.page.mouse.wheel(params.deltaX, params.deltaY);
+    });
   },
 });
 

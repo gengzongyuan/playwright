@@ -584,6 +584,11 @@ export class Tab extends EventEmitter<TabEventsInterface> {
     }
   }
 
+  async raceAgainstModalStates(action: () => Promise<void>): Promise<ModalState[]> {
+    await this._initializedPromise;
+    return await this._raceAgainstModalStates(action);
+  }
+
   async waitForCompletion(callback: () => Promise<void>) {
     await this._initializedPromise;
     await this._raceAgainstModalStates(() => waitForCompletion(this, callback));
